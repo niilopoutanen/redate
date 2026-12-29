@@ -251,7 +251,7 @@ function hasTargetName(srcPath, newFileName) {
  * @param {string} action - addindex, overwrite or skip.
  * @param {boolean} isCopy
  * @param {Batch} batch
- * @returns {Promise<{status: "write", dest: string, overwrite: boolean} | {status: "copied" | "duplicate"}>}
+ * @returns {Promise<{status: "write" | "copied" | "duplicate", dest?: string, overwrite?: boolean}>}
  */
 async function resolveTarget(srcPath, dest, action, isCopy, batch) {
     if (!["addindex", "overwrite", "skip"].includes(action)) {
