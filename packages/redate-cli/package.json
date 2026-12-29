@@ -11,6 +11,9 @@
     ".": "./src/core.js",
     "./defaults": "./src/defaults.js"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "redate": "node ./src/redate.js"
   },
