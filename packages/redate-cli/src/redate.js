@@ -12,7 +12,7 @@ const program = new Command();
 program
     .name("redate")
     .description("Rename images based on EXIF dates")
-    .version("0.7.1");
+    .version("0.8.0");
 
 
 program
