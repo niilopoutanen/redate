@@ -32,6 +32,7 @@ program
         if (result.errors.length > 0) {
             console.log("Errors:");
             result.errors.forEach((err) => console.log(`  - ${err}`));
+            process.exitCode = 1;
         }
     });
 

@@ -35,20 +35,22 @@ export const config = new Conf({
     projectName: "ReDate",
 });
 
-
 /**
  * @typedef {Object} Batch
  * @property {Set<string>} sources - Files being processed. These are never overwritten.
  * @property {Set<string>} claimed - Destinations already used by another file in this batch.
+ * @property {Set<string>} roots - The dropped files and folders.
+ * @property {Set<string>} handled - Files already counted, so that none is processed twice.
  * @property {AbortSignal} [signal] - Stops the batch when aborted.
  */
 
 /**
+ * @param {Set<string>} [roots]
  * @param {AbortSignal} [signal]
  * @returns {Batch}
  */
-function createBatch(signal) {
-    return { sources: new Set(), claimed: new Set(), signal };
+function createBatch(roots = new Set(), signal) {
+    return { sources: new Set(), claimed: new Set(), roots, handled: new Set(), signal };
 }
 
 // macOS and Windows treat names that differ only by case as the same file
@@ -81,9 +83,10 @@ export async function redate(paths, { signal } = {}) {
         return result;
     }
 
-    const batch = createBatch(signal);
+    const roots = new Set(paths.map((filePath) => path.resolve(filePath)));
+    const batch = createBatch(roots, signal);
 
-    const tasks = [...new Set(paths)].map(async (path) => {
+    const tasks = [...roots].map(async (path) => {
         if (!fs.existsSync(path)) {
             result.errors.push(`Path does not exist: ${path}`);
             return;
@@ -119,6 +122,9 @@ const PACKAGE_FOLDER = /\.(photoslibrary|photolibrary|aplibrary|migratedphotolib
  * @param {Batch} batch
  */
 async function processSubfolder(folderPath, isLink, config, result, batch) {
+    // Dropped on its own too
+    if (batch.roots.has(path.resolve(folderPath))) return;
+
     const name = path.basename(folderPath);
     const isOutput = config.cli.fileHandling === "copytofolder" && name === "redate";
 
@@ -185,6 +191,12 @@ export async function processFiles(folderPath, config, result, batch = createBat
  * @param {Batch} [batch] - Shared state for files processed together.
  */
 export async function processFile(filePath, config, result, batch = createBatch()) {
+    const fullPath = path.resolve(filePath);
+
+    // Already processed, or created by this batch
+    if (batch.handled.has(fullPath) || batch.claimed.has(pathKey(filePath))) return;
+
+    batch.handled.add(fullPath);
     batch.sources.add(pathKey(filePath));
     result.totalFiles += 1;
 
@@ -299,6 +311,8 @@ async function applyFileHandling(srcPath, newFileName, config, result, batch) {
         return;
     }
 
+    batch.claimed.add(pathKey(target.dest));
+
     if (isCopy) {
         await fs.promises.mkdir(targetDir, { recursive: true });
         const mode = target.overwrite ? 0 : fs.constants.COPYFILE_EXCL;
@@ -307,7 +321,6 @@ async function applyFileHandling(srcPath, newFileName, config, result, batch) {
         await fs.promises.rename(srcPath, target.dest);
     }
 
-    batch.claimed.add(pathKey(target.dest));
     result.processed += 1;
 }
 
@@ -435,16 +448,13 @@ export function formatFileName(date, originalName, config) {
  * @returns {Promise<Date|null>} Date of the file, or null if not found.
  */
 export async function getDateFromFile(filePath) {
-    const exif = await exifr.parse(filePath, { reviveValues: true });
+    if (!await hasReadableHeader(filePath)) return null;
 
+    // Dates are parsed here, because exifr turns empty and impossible dates into real ones
+    const exif = await readExif(filePath);
 
     // ModifyDate is not used, because it tells when the file was last edited
-    const date = exif?.DateTimeOriginal || exif?.CreateDate;
-
-    if (!date) {
-        return null;
-    };
-    return date;
+    return parseExifDate(exif?.DateTimeOriginal) ?? parseExifDate(exif?.CreateDate);
 
     // const offset = exif.OffsetTimeOriginal;
 
@@ -455,6 +465,87 @@ export async function getDateFromFile(filePath) {
     // const offsetMs = sign * (h * 60 + m) * 60_000;
 
     // return new Date(date.getTime() + offsetMs);
+}
+
+const DAMAGED = "The file is damaged or incomplete";
+
+/**
+ * Read the EXIF data of a file, and close the file even if reading fails.
+ * @param {string} filePath
+ * @returns {Promise<any>}
+ */
+async function readExif(filePath) {
+    // The type definitions of exifr leave this class out of the default export
+    const { Exifr } = /** @type {any} */ (exifr);
+    const reader = new Exifr({ reviveValues: false });
+
+    try {
+        await reader.read(filePath);
+        return await reader.parse();
+    } catch (err) {
+        // exifr has no error of its own for reading past the end of a file
+        if (err instanceof TypeError || err instanceof RangeError) throw new Error(DAMAGED);
+        throw err;
+    } finally {
+        await reader.file?.close?.();
+    }
+}
+
+/**
+ * Check the start of a file before giving it to exifr.
+ * HEIC and AVIF files are made of blocks, and exifr never stops reading if a block has no length.
+ * @param {string} filePath
+ * @returns {Promise<boolean>} False if the file has no metadata.
+ */
+async function hasReadableHeader(filePath) {
+    const handle = await fs.promises.open(filePath, "r");
+
+    try {
+        const { size } = await handle.stat();
+        if (size === 0) throw new Error("The file is empty");
+
+        const head = Buffer.alloc(16);
+        let position = 0;
+
+        while (position + 8 <= size) {
+            head.fill(0);
+            await handle.read(head, 0, 16, position);
+
+            // Only HEIC and AVIF start with two zeros
+            if (position === 0 && head.readUInt16BE(0) !== 0) return true;
+            if (head.toString("latin1", 4, 8) === "meta") return true;
+
+            const shortLength = head.readUInt32BE(0);
+            const length = shortLength === 1 ? Number(head.readBigUInt64BE(8)) : shortLength;
+            if (length < 8) throw new Error(DAMAGED);
+            position += length;
+        }
+
+        return false;
+    } finally {
+        await handle.close();
+    }
+}
+
+/**
+ * Parse an EXIF date such as "2024:05:01 10:00:00".
+ * @param {any} value
+ * @returns {Date|null} Null if the date is missing, empty or impossible.
+ */
+function parseExifDate(value) {
+    if (typeof value !== "string") return null;
+
+    const match = value.trim().match(/^(\d{4})[-:](\d{1,2})[-:](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (!match) return null;
+
+    const [year, month, day, hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
+    if (year < 1800 || hours > 24 || minutes > 59 || seconds > 59) return null;
+
+    // An impossible day, such as February 30, would move to the next month
+    const calendarDay = new Date(year, month - 1, day);
+    if (calendarDay.getMonth() !== month - 1 || calendarDay.getDate() !== day) return null;
+
+    return new Date(year, month - 1, day, hours, minutes, seconds);
 }
 
 export default redate;

@@ -100,7 +100,8 @@
         });
 
         window.electron.on("files:updated", (fileCache) => {
-            if (fileCache.length === 0) {
+            // Clearing the list during a run doesn't stop the run
+            if (fileCache.length === 0 && appState.status === APP_STATES.FILES_READY) {
                 document.startViewTransition(() => {
                     appState.status = APP_STATES.INITIAL;
                 });
