@@ -65,6 +65,12 @@ export function createDropWindow() {
 }
 
 export function createPreviewWindow() {
+    if (previewWindow && !previewWindow.isDestroyed()) {
+        if (previewWindow.isMinimized()) previewWindow.restore();
+        previewWindow.focus();
+        return;
+    }
+
     previewWindow = new BrowserWindow({
         width: 700,
         height: 400,
@@ -89,6 +95,12 @@ export function createPreviewWindow() {
 }
 
 export function createSettingsWindow() {
+    if (settingsWindow && !settingsWindow.isDestroyed()) {
+        if (settingsWindow.isMinimized()) settingsWindow.restore();
+        settingsWindow.focus();
+        return;
+    }
+
     settingsWindow = new BrowserWindow({
         width: 900,
         height: 450,

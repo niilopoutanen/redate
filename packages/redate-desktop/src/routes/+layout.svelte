@@ -17,6 +17,8 @@
     });
 
     onMount(async () => {
+        window.electron.on("config:updated", (updated) => Object.assign(config, updated));
+
         const loaded = await window.electron.getConfig();
         Object.assign(config, loaded);
         

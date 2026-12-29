@@ -5,6 +5,16 @@
     import PreviewStack from "#lib/components/PreviewStack.svelte";
 
     let droparea = $state();
+    let result = $derived(appState.latestResult);
+
+    function summarize(result) {
+        const parts = [`${result.processed} ${result.processed === 1 ? "file" : "files"} processed`];
+        if (result.skippedNoDate > 0) parts.push(`${result.skippedNoDate} skipped (no date information)`);
+        if (result.skippedUnchanged > 0) parts.push(`${result.skippedUnchanged} already done`);
+        if (result.skippedFolders > 0) parts.push(`${result.skippedFolders} ${result.skippedFolders === 1 ? "subfolder" : "subfolders"} skipped`);
+        if (result.errors.length > 0) parts.push(`${result.errors.length} failed`);
+        return parts.join(", ");
+    }
 
     $effect(() => {
         if (!droparea) return;
@@ -71,15 +81,18 @@
     });
 
     onMount(() => {
-        window.electron.onProcessingComplete((result) => {
-            appState.latestResult = result.result;
-            console.log(result);
-            if (result.success) {
+        window.electron.onProcessingComplete((response) => {
+            appState.latestResult = response.result;
+            console.log(response);
+            const handled = response.result.processed > 0 || response.result.skippedUnchanged > 0;
+
+            // If some files succeeded, show the result with the errors listed
+            if (response.success || handled) {
                 document.startViewTransition(() => {
                     appState.status = APP_STATES.DONE;
                 });
             } else {
-                console.log("Processing failed:", result.errors);
+                console.log("Processing failed:", response.result.errors);
                 document.startViewTransition(() => {
                     appState.status = APP_STATES.ERROR;
                 });
@@ -114,23 +127,28 @@
             </div>
         {:else if appState.status === APP_STATES.DONE}
             <div class="done">
-                <p class="title">Processing complete!</p>
-                {#if appState.latestResult}
-                    <p class="details">
-                        {appState.latestResult.processed} files processed
-                        {#if appState.latestResult.skippedNoDate > 0}
-                            , {appState.latestResult.skippedNoDate} skipped (no date information)
-                        {/if}
-                        {#if appState.latestResult.skippedUnchanged > 0}
-                            , {appState.latestResult.skippedUnchanged} already done
-                        {/if}
-                    </p>
+                <p class="title">
+                    {#if result?.cancelled}
+                        Processing cancelled
+                    {:else if result?.errors.length > 0}
+                        Finished with errors
+                    {:else}
+                        Processing complete!
+                    {/if}
+                </p>
+                {#if result}
+                    <p class="details">{summarize(result)}</p>
+                    {#each result.errors as error}
+                        <p class="cause">{error}</p>
+                    {/each}
                 {/if}
             </div>
         {:else if appState.status === APP_STATES.ERROR}
             <div class="error">
                 <p class="title">Processing failed.</p>
-                <p class="cause">{appState.latestResult?.errors}</p>
+                {#each result?.errors ?? [] as error}
+                    <p class="cause">{error}</p>
+                {/each}
             </div>
         {/if}
     </div>
@@ -187,6 +205,7 @@
             align-items: center;
             justify-content: center;
             padding: 0px 15px 0px 15px;
+            min-height: 0;
             view-transition-name: content;
         }
     }
@@ -216,6 +235,7 @@
         }
     }
     .details {
+        margin: 0;
         font-size: 13px;
         text-align: center;
     }
@@ -244,12 +264,14 @@
         }
     }
 
+    .done,
     .error {
         width: 100%;
+        max-height: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
-        overflow-y: scroll;
+        overflow-y: auto;
         overflow-x: hidden;
         gap: 5px;
         .title {

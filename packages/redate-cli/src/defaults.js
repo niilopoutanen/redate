@@ -2,7 +2,8 @@ export const DEFAULT_CONFIG = {
     cli: {
         format: "<yyyy>-<mm>-<dd> <hh>-<min>-<ss>",
         fileHandling: "copy", // rename, copy, copytofolder
-        duplicateAction: "addindex" // addindex, overwrite, skip
+        duplicateAction: "addindex", // addindex, overwrite, skip
+        includeSubfolders: false
     },
     gui: {
         confirmProcessing: true,
@@ -45,6 +46,32 @@ export const TOKENS = {
     w: { desc: "Week of year (ISO)", value: isoWeek },
     D: { desc: "Day of year", value: dayOfYear }
 };
+
+const isWindows = globalThis.process?.platform === "win32"
+    || Boolean(globalThis.navigator?.userAgent?.includes("Windows"));
+
+/**
+ * Check that a name format gives usable file names.
+ * @param {string} format
+ * @returns {string|null} What is wrong with the format, or null if it is valid.
+ */
+export function validateFormat(format) {
+    if (typeof format !== "string" || !format.trim()) return "The format is empty";
+
+    let unknownToken = null;
+    const text = format.replace(/<([a-zA-Z_]+)>/g, (match, token) => {
+        if (!Object.hasOwn(TOKENS, token)) unknownToken ??= match;
+        return "0";
+    });
+
+    if (unknownToken) return `Unknown block ${unknownToken}`;
+    if (text.startsWith(".")) return "The name can't start with a dot";
+
+    const invalid = text.match(isWindows ? /[\\/:*?"<>|\x00-\x1f]/ : /[/\x00-\x1f]/);
+    if (invalid) return `The name can't contain ${invalid[0]}`;
+
+    return null;
+}
 
 const DAY_MS = 86400000;
 

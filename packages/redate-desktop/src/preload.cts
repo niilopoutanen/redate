@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('electron', {
     startProcessing: (files) => {
         ipcRenderer.send('start-processing', files);
     },
+    cancelProcessing: () => ipcRenderer.send('cancel-processing'),
     onProcessingComplete: (callback) => {
         ipcRenderer.on('processing-complete', (_event, result) =>
             callback(result)

@@ -1,5 +1,5 @@
 <script>
-    import { TOKENS } from "redate-cli/defaults";
+    import { TOKENS, validateFormat } from "redate-cli/defaults";
     import { config, updateConfig } from "#lib/state.svelte.ts";
     import { DEFAULT_CONFIG } from "redate-cli/defaults";
     import { onMount } from "svelte";
@@ -8,6 +8,7 @@
 
     let currentFormat = $state("");
     let currentFormatPreview = $state("");
+    let formatError = $state(null);
 
     function insertToken(tokenKey) {
         const token = `<${tokenKey}>`; // wrap token
@@ -22,6 +23,7 @@
 
     function updatePreview() {
         if (!formatInput) return;
+        formatError = validateFormat(formatInput.value);
         currentFormatPreview = parse(formatInput.value) + ".jpg";
     }
 
@@ -45,6 +47,7 @@
     }
 
     function saveFormat() {
+        if (formatError) return;
         updateConfig("cli", "format", formatInput.value);
     }
 
@@ -60,10 +63,13 @@
 <div class="formatbuilder">
     <p class="label">Current format:</p>
     <p class="current nomargin">{currentFormatPreview}</p>
+    {#if formatError}
+        <p class="format-error nomargin">{formatError}</p>
+    {/if}
 
     <div class="controls">
         <input type="text" class="input" bind:this={formatInput} oninput={updatePreview} placeholder="Edit format here" />
-        <button class="save input" onclick={() => saveFormat()}>Save</button>
+        <button class="save input" disabled={formatError !== null} onclick={() => saveFormat()}>Save</button>
         <button class="input" onclick={() => resetFormat()}>Reset</button>
     </div>
     <p class="label">Available blocks:</p>
@@ -150,6 +156,10 @@
                 }
             }
         }
+        .format-error {
+            color: #ff6b6b;
+            font-size: 13px;
+        }
         .preview {
             font-size: 13px;
 
@@ -171,6 +181,11 @@
                 &.save {
                     background-color: $accent;
                     border: 1px solid $accent;
+
+                    &:disabled {
+                        opacity: 0.5;
+                        cursor: not-allowed;
+                    }
                 }
             }
         }

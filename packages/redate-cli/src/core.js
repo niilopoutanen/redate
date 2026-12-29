@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import exifr from "exifr";
-import { TOKENS, DEFAULT_CONFIG, SUPPORTED_FILES } from "./defaults.js";
+import { TOKENS, DEFAULT_CONFIG, SUPPORTED_FILES, validateFormat } from "./defaults.js";
 import Conf from "conf";
 
 /**
@@ -17,6 +17,8 @@ import Conf from "conf";
  * @property {number} skippedUnsupported - Number of files skipped due to unsupported file format.
  * @property {number} skippedDuplicates - Number of files skipped due to duplicate handling.
  * @property {number} skippedUnchanged - Number of files that already had the right name or had already been copied.
+ * @property {number} skippedFolders - Number of subfolders that were not processed.
+ * @property {boolean} cancelled - True if processing was stopped before every file was handled.
  * @property {string[]} errors - Array of error messages.
  */
 
@@ -24,14 +26,7 @@ import Conf from "conf";
  * @typedef {Object} ExifData
  * @property {Date} [DateTimeOriginal]
  * @property {Date} [CreateDate]
- * @property {Date} [ModifyDate]
  * @property {string} [OffsetTimeOriginal]
- */
-
-/**
- * Process an array of paths (files or directories).
- * @param {string[]} paths - Array of file or folder paths.
- * @returns {Promise<Result>} The summary of the processing.
  */
 
 export const config = new Conf({
@@ -45,18 +40,28 @@ export const config = new Conf({
  * @typedef {Object} Batch
  * @property {Set<string>} sources - Files being processed. These are never overwritten.
  * @property {Set<string>} claimed - Destinations already used by another file in this batch.
+ * @property {AbortSignal} [signal] - Stops the batch when aborted.
  */
 
-/** @returns {Batch} */
-function createBatch() {
-    return { sources: new Set(), claimed: new Set() };
+/**
+ * @param {AbortSignal} [signal]
+ * @returns {Batch}
+ */
+function createBatch(signal) {
+    return { sources: new Set(), claimed: new Set(), signal };
 }
 
 // macOS and Windows treat names that differ only by case as the same file
 const pathKey = (filePath) => path.resolve(filePath).toLowerCase();
 
 
-export async function redate(paths) {
+/**
+ * Process an array of paths (files or directories).
+ * @param {string[]} paths - Array of file or folder paths.
+ * @param {{signal?: AbortSignal}} [options] - Abort the signal to stop before the next file.
+ * @returns {Promise<Result>} The summary of the processing.
+ */
+export async function redate(paths, { signal } = {}) {
     const result = {
         totalFiles: 0,
         processed: 0,
@@ -65,10 +70,18 @@ export async function redate(paths) {
         skippedHidden: 0,
         skippedDuplicates: 0,
         skippedUnchanged: 0,
+        skippedFolders: 0,
+        cancelled: false,
         errors: []
     };
 
-    const batch = createBatch();
+    const formatError = validateFormat(config.get("cli.format"));
+    if (formatError) {
+        result.errors.push(`Invalid name format: ${formatError}`);
+        return result;
+    }
+
+    const batch = createBatch(signal);
 
     const tasks = [...new Set(paths)].map(async (path) => {
         if (!fs.existsSync(path)) {
@@ -94,6 +107,35 @@ export async function redate(paths) {
     return result;
 }
 
+// Folders that apps manage themselves, such as photo libraries and applications
+const PACKAGE_FOLDER = /\.(photoslibrary|photolibrary|aplibrary|migratedphotolibrary|lrdata|lrlibrary|cocatalog|app|bundle|framework)$/i;
+
+/**
+ * Process a folder inside a processed folder, if subfolders are included.
+ * @param {string} folderPath
+ * @param {boolean} isLink
+ * @param {Config} config
+ * @param {Result} result
+ * @param {Batch} batch
+ */
+async function processSubfolder(folderPath, isLink, config, result, batch) {
+    const name = path.basename(folderPath);
+    const isOutput = config.cli.fileHandling === "copytofolder" && name === "redate";
+
+    if (name.startsWith(".") || isOutput) return;
+
+    if (!config.cli.includeSubfolders || isLink || PACKAGE_FOLDER.test(name)) {
+        result.skippedFolders += 1;
+        return;
+    }
+
+    try {
+        await processFiles(folderPath, config, result, batch);
+    } catch (err) {
+        result.errors.push(`Error reading folder ${folderPath}: ${err.message}`);
+    }
+}
+
 /**
  * Process all files in a folder.
  * @param {string} folderPath - Path to the folder.
@@ -102,16 +144,20 @@ export async function redate(paths) {
  * @param {Batch} [batch] - Shared state for files processed together.
  */
 export async function processFiles(folderPath, config, result, batch = createBatch()) {
-    const files = fs.readdirSync(folderPath);
+    const entries = fs.readdirSync(folderPath, { withFileTypes: true });
 
     // Register every file before any of them is written
-    files.forEach((file) => batch.sources.add(pathKey(path.join(folderPath, file))));
+    entries.forEach((entry) => batch.sources.add(pathKey(path.join(folderPath, entry.name))));
 
-    const tasks = files.map(async (file) => {
-        const filePath = path.join(folderPath, file);
+    const tasks = entries.map(async (entry) => {
+        const filePath = path.join(folderPath, entry.name);
 
         try {
             const stat = await fs.promises.stat(filePath);
+            if (stat.isDirectory()) {
+                await processSubfolder(filePath, entry.isSymbolicLink(), config, result, batch);
+                return;
+            }
             if (!stat.isFile()) return;
         } catch (err) {
             result.totalFiles += 1;
@@ -154,7 +200,11 @@ export async function processFile(filePath, config, result, batch = createBatch(
             return;
         }
 
-        const date = await getDateFromFile(filePath);
+        const date = await limitReads(() => batch.signal?.aborted ? null : getDateFromFile(filePath));
+        if (batch.signal?.aborted) {
+            result.cancelled = true;
+            return;
+        }
         if (!date) {
             result.skippedNoDate += 1;
             return;
@@ -166,6 +216,33 @@ export async function processFile(filePath, config, result, batch = createBatch(
         await runExclusive(() => applyFileHandling(filePath, newFileName, config, result, batch));
     } catch (err) {
         result.errors.push(`Error processing file ${filePath}: ${err.message}`);
+    }
+}
+
+const MAX_READS = 32;
+let activeReads = 0;
+/** @type {Array<() => void>} */
+const waitingReads = [];
+
+/**
+ * Limit how many files are open at once, so that large folders don't run out of file handles.
+ * @template T
+ * @param {() => T | Promise<T>} read
+ * @returns {Promise<T>}
+ */
+async function limitReads(read) {
+    if (activeReads >= MAX_READS) {
+        await new Promise((resolve) => waitingReads.push(() => resolve(undefined)));
+    } else {
+        activeReads += 1;
+    }
+
+    try {
+        return await read();
+    } finally {
+        const next = waitingReads.shift();
+        if (next) next();
+        else activeReads -= 1;
     }
 }
 
@@ -191,6 +268,11 @@ function runExclusive(task) {
  * @param {Batch} batch - Shared state for files processed together.
  */
 async function applyFileHandling(srcPath, newFileName, config, result, batch) {
+    if (batch.signal?.aborted) {
+        result.cancelled = true;
+        return;
+    }
+
     const { fileHandling, duplicateAction } = config.cli;
 
     if (!["rename", "copy", "copytofolder"].includes(fileHandling)) {
@@ -356,10 +438,8 @@ export async function getDateFromFile(filePath) {
     const exif = await exifr.parse(filePath, { reviveValues: true });
 
 
-    const date =
-        exif?.DateTimeOriginal ||
-        exif?.CreateDate ||
-        exif?.ModifyDate;
+    // ModifyDate is not used, because it tells when the file was last edited
+    const date = exif?.DateTimeOriginal || exif?.CreateDate;
 
     if (!date) {
         return null;

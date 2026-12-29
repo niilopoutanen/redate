@@ -6,10 +6,9 @@
 
     import { appState, APP_STATES } from "#lib/state.svelte.ts";
 
+    // The result screen opens once the file being written is finished
     function stopProcessing() {
-        if (appState.status === APP_STATES.PROCESSING) {
-            changeStatus(APP_STATES.FILES_READY);
-        }
+        window.electron.cancelProcessing();
     }
 
     async function startProcessing() {

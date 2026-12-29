@@ -28,6 +28,13 @@
             <option value="copytofolder">Copy to subfolder</option>
         </select>
     </div>
+
+    <div class="separator"></div>
+
+    <div class="control">
+        <p class="label">Include subfolders of dropped folders</p>
+        <input type="checkbox" checked={config.cli.includeSubfolders} onchange={(e) => updateConfig('cli', 'includeSubfolders', e.currentTarget.checked)} />
+    </div>
 </div>
 
 <div class="container">

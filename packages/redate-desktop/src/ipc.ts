@@ -89,6 +89,13 @@ ipcMain.handle("config:get-key", (_event, target: 'cli' | 'gui', key: string) =>
 });
 ipcMain.handle("config:set-key", (_event, target: 'cli' | 'gui', key: string, value: any) => {
     config.set(`${target}.${key}`, value);
+
+    // Every window keeps its own copy of the settings
+    BrowserWindow.getAllWindows().forEach((win) => {
+        if (win.webContents !== _event.sender) {
+            win.webContents.send('config:updated', config.store);
+        }
+    });
 });
 
 
@@ -112,38 +119,37 @@ ipcMain.handle('browse', async (_event) => {
 });
 
 
+let currentRun: AbortController | null = null;
+
+ipcMain.on('cancel-processing', () => {
+    currentRun?.abort();
+});
+
 ipcMain.on('start-processing', async (event) => {
+    if (currentRun) return;
+
+    const run = new AbortController();
+    currentRun = run;
     const startTime = Date.now();
 
+    let result;
     try {
-        const result = await redate(filesState);
-
-        const elapsed = Date.now() - startTime;
-        if (elapsed < 1000) {
-            await new Promise(resolve => setTimeout(resolve, 1000 - elapsed));
-        }
-
-        let success = true;
-        if (result.errors && result.errors.length > 0) {
-            success = false;
-        }
-        event.sender.send('processing-complete', {
-            success: success,
-            result: result
-        });
-
-
+        result = await redate(filesState, { signal: run.signal });
     } catch (err) {
-        const elapsed = Date.now() - startTime;
-        if (elapsed < 1000) {
-            await new Promise(resolve => setTimeout(resolve, 1000 - elapsed));
-        }
+        result = { errors: [err.message] };
+    }
 
-        event.sender.send('processing-complete', {
-            success: false,
-            result: {
-                errors: [err.message]
-            }
-        });
+    const elapsed = Date.now() - startTime;
+    if (elapsed < 1000 && !result.cancelled) {
+        await new Promise(resolve => setTimeout(resolve, 1000 - elapsed));
+    }
+
+    currentRun = null;
+    const success = result.errors.length === 0;
+    event.sender.send('processing-complete', { success, result });
+
+    if (success && !result.cancelled && config.get('gui.quitWhenDone')) {
+        // Leave the result visible for a moment
+        setTimeout(() => app.quit(), 1000);
     }
 });
