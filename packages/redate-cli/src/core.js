@@ -454,7 +454,8 @@ export async function getDateFromFile(filePath) {
     const exif = await readExif(filePath);
 
     // ModifyDate is not used, because it tells when the file was last edited
-    return parseExifDate(exif?.DateTimeOriginal) ?? parseExifDate(exif?.CreateDate);
+    return parseExifDate(exif?.DateTimeOriginal, exif?.SubSecTimeOriginal)
+        ?? parseExifDate(exif?.CreateDate, exif?.SubSecTimeDigitized);
 
     // const offset = exif.OffsetTimeOriginal;
 
@@ -530,9 +531,10 @@ async function hasReadableHeader(filePath) {
 /**
  * Parse an EXIF date such as "2024:05:01 10:00:00".
  * @param {any} value
+ * @param {any} [fraction] - Decimals of the second, such as "05" for 50 milliseconds.
  * @returns {Date|null} Null if the date is missing, empty or impossible.
  */
-function parseExifDate(value) {
+function parseExifDate(value, fraction) {
     if (typeof value !== "string") return null;
 
     const match = value.trim().match(/^(\d{4})[-:](\d{1,2})[-:](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
@@ -545,7 +547,10 @@ function parseExifDate(value) {
     const calendarDay = new Date(year, month - 1, day);
     if (calendarDay.getMonth() !== month - 1 || calendarDay.getDate() !== day) return null;
 
-    return new Date(year, month - 1, day, hours, minutes, seconds);
+    const decimals = String(fraction ?? "").match(/^\s*(\d+)/)?.[1] ?? "";
+    const milliseconds = Number(decimals.slice(0, 3).padEnd(3, "0"));
+
+    return new Date(year, month - 1, day, hours, minutes, seconds, milliseconds);
 }
 
 export default redate;

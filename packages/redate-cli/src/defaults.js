@@ -16,9 +16,9 @@ export const DEFAULT_CONFIG = {
 export const SUPPORTED_FILES = new Set([
     "jpg", "jpeg",
     "tif", "tiff",
-    "png", "webp",
+    "png",
     "heic", "heif", "avif",
-    "raf", "cr2", "nef", "arw", "dng", "orf", "rw2",
+    "cr2", "nef", "arw", "dng", "orf", "rw2",
 ]);
 
 export const TOKENS = {
@@ -42,7 +42,7 @@ export const TOKENS = {
     m_: { desc: "Minutes without leading zero", value: (date) => date.getMinutes() },
     ss: { desc: "Seconds with leading zero", value: (date) => String(date.getSeconds()).padStart(2, "0") },
     s: { desc: "Seconds without leading zero", value: (date) => date.getSeconds() },
-    ms: { desc: "Milliseconds", value: (date) => date.getMilliseconds() },
+    ms: { desc: "Milliseconds 000-999", value: (date) => String(date.getMilliseconds()).padStart(3, "0") },
     w: { desc: "Week of year (ISO)", value: isoWeek },
     D: { desc: "Day of year", value: dayOfYear }
 };
