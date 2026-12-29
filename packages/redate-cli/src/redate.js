@@ -3,7 +3,6 @@ import { Command } from "commander";
 import https from "https";
 import { execSync } from "child_process";
 import readline from "readline";
-import { DEFAULT_CONFIG } from "./defaults.js";
 import redate from "./core.js";
 import os from "os";
 import { config } from "./core.js";
@@ -47,7 +46,7 @@ const configCommand = program
                 return;
             }
 
-            console.log(config.store[key]);
+            console.log(config.get(key));
         });
 
 
@@ -75,7 +74,7 @@ configCommand
 configCommand
     .command("reset")
     .action(() => {
-        setConfig(DEFAULT_CONFIG);
+        config.clear();
         console.log("Config reset to defaults");
     });
 

@@ -76,12 +76,16 @@ export async function redate(paths) {
             return;
         }
 
-        const stats = fs.statSync(path);
+        try {
+            const stats = fs.statSync(path);
 
-        if (stats.isFile()) {
-            await processFile(path, config.store, result, batch);
-        } else if (stats.isDirectory()) {
-            await processFiles(path, config.store, result, batch);
+            if (stats.isFile()) {
+                await processFile(path, config.store, result, batch);
+            } else if (stats.isDirectory()) {
+                await processFiles(path, config.store, result, batch);
+            }
+        } catch (err) {
+            result.errors.push(`Error processing ${path}: ${err.message}`);
         }
     });
 
@@ -105,9 +109,21 @@ export async function processFiles(folderPath, config, result, batch = createBat
 
     const tasks = files.map(async (file) => {
         const filePath = path.join(folderPath, file);
-        const stat = await fs.promises.stat(filePath);
 
-        if (!stat.isFile()) return;
+        try {
+            const stat = await fs.promises.stat(filePath);
+            if (!stat.isFile()) return;
+        } catch (err) {
+            result.totalFiles += 1;
+
+            // A link whose target is missing
+            if (err.code === "ENOENT") {
+                result.skippedUnsupported += 1;
+            } else {
+                result.errors.push(`Error reading file ${filePath}: ${err.message}`);
+            }
+            return;
+        }
 
         await processFile(filePath, config, result, batch);
     });

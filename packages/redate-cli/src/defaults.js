@@ -42,19 +42,21 @@ export const TOKENS = {
     ss: { desc: "Seconds with leading zero", value: (date) => String(date.getSeconds()).padStart(2, "0") },
     s: { desc: "Seconds without leading zero", value: (date) => date.getSeconds() },
     ms: { desc: "Milliseconds", value: (date) => date.getMilliseconds() },
-    w: {
-        desc: "Week of year",
-        value: (date) => {
-            const start = new Date(date.getFullYear(), 0, 1);
-            const diff = (+date - +start) + ((start.getDay() + 6) % 7) * 86400000;
-            return Math.floor(diff / (7 * 86400000)) + 1;
-        }
-    },
-    D: {
-        desc: "Day of year",
-        value: (date) => {
-            const start = new Date(date.getFullYear(), 0, 0);
-            return Math.floor((+date - +start) / 86400000);
-        }
-    }
+    w: { desc: "Week of year (ISO)", value: isoWeek },
+    D: { desc: "Day of year", value: dayOfYear }
 };
+
+const DAY_MS = 86400000;
+
+// Counted in UTC, because local days are not always 24 hours long
+function dayOfYear(date) {
+    const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    return (day - Date.UTC(date.getFullYear(), 0, 0)) / DAY_MS;
+}
+
+// Weeks start on Monday, and week 1 is the week with the year's first Thursday
+function isoWeek(date) {
+    const weekday = (date.getDay() + 6) % 7;
+    const thursday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - weekday + 3);
+    return Math.floor((dayOfYear(thursday) - 1) / 7) + 1;
+}

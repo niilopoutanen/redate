@@ -35,7 +35,7 @@
             {#each files as file}
                 <div class="file">
                     <div class="icon">
-                        <img src="thum:///{file}" alt="" />
+                        <img src="thum:///{encodeURIComponent(file)}" alt="" />
                         <div class="remove" title="Remove from list" onclick={() => removeFileFromCache(file)}>
                             <img src={close} alt="Remove from list" />
                         </div>

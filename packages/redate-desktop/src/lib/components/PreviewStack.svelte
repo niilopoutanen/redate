@@ -35,7 +35,7 @@
             {#if file == null || file === ""}
                 <img src={placeholder} alt="" />
             {:else if isFile(file)}
-                <img src="thum:///{file}" alt="" class={"thumb thumb-" + i} />
+                <img src="thum:///{encodeURIComponent(file)}" alt="" class={"thumb thumb-" + i} />
             {:else}
                 <img src={folder} alt="" />
             {/if}
