@@ -10,31 +10,45 @@
     "#lib/*": "./src/lib/*"
   },
   "scripts": {
-    "electron": "concurrently \"vite dev\" \"wait-on tcp:5173 && tsc && node cleaner.cjs && electron .\" --kill-others",
+    "electron": "concurrently \"vite dev\" \"wait-on tcp:5173 && tsc && electron .\" --kill-others",
     "svelte": "vite dev",
-    "package": "vite build && tsc && node cleaner.cjs && electron-builder"
+    "package": "vite build && tsc && electron-builder"
   },
   "build": {
     "appId": "dev.poutanen.redate",
     "productName": "ReDate",
     "artifactName": "${productName}-Setup-${version}.${ext}",
+    "directories": {
+      "buildResources": "static"
+    },
     "files": [
       "build/**/*",
-      "package.json"
+      "package.json",
+      "!build/**/*.map",
+      "!build/icon.icon",
+      "!build/background.png"
     ],
     "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
     "mac": {
       "target": "dmg",
-      "icon": "static/icon.icon"
+      "icon": "static/icon.icon",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "background": "static/background.png",
+      "writeUpdateInfo": false
     },
     "win": {
       "target": "nsis",
-      "icon": "static/favicon.ico"
+      "icon": "static/icon.png"
     },
     "nsis": {
       "differentialPackage": false
     },
-    "extraFiles": [],
     "publish": [
       {
         "provider": "github",

@@ -5,7 +5,6 @@
     import menu from "#lib/vector/menu.svg";
     import close from "#lib/vector/close.svg";
     import dash from "#lib/vector/dash.svg";
-    import icon from "#lib/assets/icon.png";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { onMount } from "svelte";

@@ -18,6 +18,6 @@
 	},
 	"include": [
 		"src/electron.ts",
-		"src/preload.ts",
+		"src/preload.cts",
 	]
 }
