@@ -1,5 +1,5 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"allowJs": true,
 		"checkJs": true,
@@ -10,8 +10,11 @@
 		"sourceMap": true,
 		"strict": false,
 		"moduleResolution": "bundler",
+		"moduleDetection": "auto",
+		"rootDir": "src",
 		"outDir": "build",
 		"noEmit": false,
+		"allowImportingTsExtensions": false,
 	},
 	"include": [
 		"src/electron.ts",

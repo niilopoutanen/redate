@@ -22,8 +22,8 @@
   "license": "ISC",
   "homepage": "https://github.com/niilopoutanen/redate",
   "dependencies": {
-    "commander": "^14.0.2",
-    "conf": "^15.1.0",
+    "commander": "^15.1.0",
+    "conf": "^16.0.0",
     "exifr": "^7.1.3"
   }
 }

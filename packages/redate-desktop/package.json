@@ -6,6 +6,9 @@
   "private": true,
   "main": "build/electron.js",
   "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
     "electron": "concurrently \"vite dev\" \"wait-on tcp:5173 && tsc && node cleaner.cjs && electron .\" --kill-others",
     "svelte": "vite dev",
@@ -41,31 +44,22 @@
     ]
   },
   "devDependencies": {
-    "@electron/packager": "^18.3.4",
-    "@sveltejs/adapter-static": "^3.0.4",
-    "@sveltejs/kit": "^2.53.4",
-    "@sveltejs/vite-plugin-svelte": "^6.2.4",
-    "concurrently": "^8.2.2",
-    "electron": "32.0.1",
-    "electron-builder": "^26.8.1",
-    "kill-port": "^2.0.1",
-    "sass-embedded": "^1.77.8",
-    "svelte": "^5.53.6",
-    "svelte-check": "^4.0.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.5.0",
-    "vite": "^7.3.1",
-    "wait-on": "^8.0.0"
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "ogl": "^1.0.11",
+    "sass-embedded": "^1.109.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wait-on": "^9.5.1"
   },
   "dependencies": {
-    "conf": "^15.1.0",
-    "electron-store": "^11.0.2",
-    "ogl": "^1.0.11",
     "redate-cli": "*",
-    "electron-updater": "^6.8.3"
-  },
-  "optionalDependencies": {
-    "@rollup/rollup-darwin-arm64": "^4.60.1",
-    "dmg-license": "^1.0.11"
+    "electron-updater": "^6.8.11"
   }
 }

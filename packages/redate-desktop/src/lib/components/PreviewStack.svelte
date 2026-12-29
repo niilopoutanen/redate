@@ -1,6 +1,6 @@
 <script>
-    import folder from "$lib/assets/folder.png";
-    import placeholder from "$lib/assets/placeholder.png";
+    import folder from "#lib/assets/folder.png";
+    import placeholder from "#lib/assets/placeholder.png";
     import { onMount } from "svelte";
 
     let files = $state([]);

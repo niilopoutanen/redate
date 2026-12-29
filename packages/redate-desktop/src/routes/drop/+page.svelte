@@ -1,8 +1,8 @@
 <script>
     import { onMount } from "svelte";
-    import BottomControls from "$lib/components/BottomControls.svelte";
-    import { appState, APP_STATES, config } from "$lib/state.svelte.js";
-    import PreviewStack from "$lib/components/PreviewStack.svelte";
+    import BottomControls from "#lib/components/BottomControls.svelte";
+    import { appState, APP_STATES, config } from "#lib/state.svelte.ts";
+    import PreviewStack from "#lib/components/PreviewStack.svelte";
 
     let droparea = $state();
 
@@ -136,7 +136,7 @@
 </div>
 
 <style lang="scss">
-    @use "$lib/styles/variables.scss" as *;
+    @use "#lib/styles/variables.scss" as *;
     .dropwindow {
         display: flex;
         flex-direction: column;

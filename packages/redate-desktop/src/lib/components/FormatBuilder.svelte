@@ -1,6 +1,6 @@
 <script>
     import { TOKENS } from "redate-cli/defaults";
-    import { config, updateConfig } from "$lib/state.svelte.js";
+    import { config, updateConfig } from "#lib/state.svelte.ts";
     import { DEFAULT_CONFIG } from "redate-cli/defaults";
     import { onMount } from "svelte";
     let formatInput = null;
@@ -96,7 +96,7 @@
 </div>
 
 <style lang="scss">
-    @use "$lib/styles/variables.scss" as *;
+    @use "#lib/styles/variables.scss" as *;
 
     .formatbuilder {
         display: flex;

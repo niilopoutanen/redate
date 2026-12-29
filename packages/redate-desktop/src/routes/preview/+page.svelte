@@ -1,7 +1,7 @@
 <script>
     import { onMount } from "svelte";
-    import close from "$lib/vector/close.svg";
-    import dash from "$lib/vector/dash.svg";
+    import close from "#lib/vector/close.svg";
+    import dash from "#lib/vector/dash.svg";
 
     let files = $state([]);
     let isMac = $state(false);
@@ -59,7 +59,7 @@
 </div>
 
 <style lang="scss">
-    @use "$lib/styles/variables.scss" as *;
+    @use "#lib/styles/variables.scss" as *;
 
     .preview {
         display: flex;

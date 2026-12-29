@@ -43,7 +43,7 @@ export function createDropWindow() {
         frame: false,
         transparent: true,
         title: "ReDate",
-        icon: path.join(dirName(), '/icon.png'),
+        icon: iconPath(),
         webPreferences: {
             preload: path.join(dirName() + "/preload.cjs")
         },
@@ -71,7 +71,7 @@ export function createPreviewWindow() {
         autoHideMenuBar: true,
         titleBarStyle: "hidden",
         title: "Preview selected files",
-        icon: path.join(dirName(), '/icon.png'),
+        icon: iconPath(),
         vibrancy: "under-window",
         backgroundMaterial: "mica",
         webPreferences: {
@@ -98,7 +98,7 @@ export function createSettingsWindow() {
         titleBarStyle: "hidden",
         title: "ReDate Settings",
         vibrancy: "under-window",
-        icon: path.join(dirName(), '/icon.png'),
+        icon: iconPath(),
         webPreferences: {
             preload: path.join(dirName() + "/preload.cjs")
         },
@@ -121,7 +121,10 @@ app.whenReady().then(() => {
         if (BrowserWindow.getAllWindows().length === 0) createDropWindow()
     })
 
-    autoUpdater.checkForUpdatesAndNotify();
+    // macOS only installs updates for apps signed with an Apple Developer ID
+    if (process.platform !== "darwin") {
+        autoUpdater.checkForUpdatesAndNotify();
+    }
 
     protocol.handle("thum", async (request) => {
         try {
@@ -160,6 +163,11 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
     app.quit();
 });
+
+// In dev the static files are not copied to build/
+function iconPath() {
+    return path.join(dirName(), dev ? "../static/icon.png" : "icon.png");
+}
 
 function dirName() {
     const __filename = fileURLToPath(import.meta.url);

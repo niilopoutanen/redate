@@ -1,9 +1,7 @@
 import { ipcMain, BrowserWindow, dialog, app } from "electron";
 import { dropWindow, settingsWindow, previewWindow, createDropWindow, createPreviewWindow, createSettingsWindow } from "./electron.js";
 import redate from "redate-cli";
-import Conf from 'conf';
 import os from 'os';
-import { DEFAULT_CONFIG } from 'redate-cli/defaults';
 import { config } from "redate-cli";
 
 let filesState = [];

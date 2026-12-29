@@ -1,8 +1,8 @@
 <script>
-    import "$lib/styles/global.scss";
+    import "#lib/styles/global.scss";
     import { onNavigate } from "$app/navigation";
     import { onMount } from "svelte";
-    import { config } from "$lib/state.svelte.js";
+    import { config } from "#lib/state.svelte.ts";
     let { children } = $props();
 
     onNavigate((navigation) => {

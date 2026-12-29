@@ -1,16 +1,16 @@
 <script>
-    import { page } from "$app/stores";
-    import drive from "$lib/vector/drive.svg";
-    import gear from "$lib/vector/gear.svg";
-    import menu from "$lib/vector/menu.svg";
-    import close from "$lib/vector/close.svg";
-    import dash from "$lib/vector/dash.svg";
-    import icon from "$lib/assets/icon.png";
+    import { page } from "$app/state";
+    import drive from "#lib/vector/drive.svg";
+    import gear from "#lib/vector/gear.svg";
+    import menu from "#lib/vector/menu.svg";
+    import close from "#lib/vector/close.svg";
+    import dash from "#lib/vector/dash.svg";
+    import icon from "#lib/assets/icon.png";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { onMount } from "svelte";
 
-    import "$lib/styles/settings.scss";
+    import "#lib/styles/settings.scss";
     let { children } = $props();
     let version = $state("");
 
@@ -33,7 +33,7 @@
         <a
             class="item"
             href={resolve("/settings")}
-            class:active={$page.url.pathname == "/settings/"}
+            class:active={page.url.pathname == "/settings/"}
         >
             <img class="icon" src={gear} alt="General settings" />
             <p>General</p>
@@ -41,7 +41,7 @@
         <a
             class="item"
             href={resolve("/settings/files")}
-            class:active={$page.url.pathname == "/settings/files/"}
+            class:active={page.url.pathname == "/settings/files/"}
         >
             <img class="icon" src={drive} alt="File handling settings" />
             <p>Rename format</p>
@@ -70,7 +70,7 @@
 </main>
 
 <style lang="scss">
-    @use "$lib/styles/variables.scss" as *;
+    @use "#lib/styles/variables.scss" as *;
     $titlebar-height: 32px;
     main {
         display: flex;

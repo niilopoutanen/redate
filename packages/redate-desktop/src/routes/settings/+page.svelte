@@ -1,5 +1,5 @@
 <script>
-    import { config, updateConfig } from "$lib/state.svelte.js";
+    import { config, updateConfig } from "#lib/state.svelte.ts";
 
 </script>
 

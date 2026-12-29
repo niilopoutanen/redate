@@ -1,5 +1,5 @@
 <script>
-    import FormatBuilder from "$lib/components/FormatBuilder.svelte";
+    import FormatBuilder from "#lib/components/FormatBuilder.svelte";
 </script>
 
 <div class="header">

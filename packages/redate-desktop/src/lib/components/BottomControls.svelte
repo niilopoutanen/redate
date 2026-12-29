@@ -1,10 +1,10 @@
 <script lang="ts">
-    import folder from "$lib/vector/folder.svg";
-    import settings from "$lib/vector/settings.svg";
-    import close from "$lib/vector/close.svg";
-    import back from "$lib/vector/back.svg";
+    import folder from "#lib/vector/folder.svg";
+    import settings from "#lib/vector/settings.svg";
+    import close from "#lib/vector/close.svg";
+    import back from "#lib/vector/back.svg";
 
-    import { appState, APP_STATES } from "$lib/state.svelte.js";
+    import { appState, APP_STATES } from "#lib/state.svelte.ts";
 
     function stopProcessing() {
         if (appState.status === APP_STATES.PROCESSING) {
@@ -99,7 +99,7 @@
 </div>
 
 <style lang="scss">
-    @use "$lib/styles/variables.scss" as *;
+    @use "#lib/styles/variables.scss" as *;
     @use "sass:color";
 
     .controls {
