@@ -121,6 +121,9 @@
                         {#if appState.latestResult.skippedNoDate > 0}
                             , {appState.latestResult.skippedNoDate} skipped (no date information)
                         {/if}
+                        {#if appState.latestResult.skippedUnchanged > 0}
+                            , {appState.latestResult.skippedUnchanged} already done
+                        {/if}
                     </p>
                 {/if}
             </div>

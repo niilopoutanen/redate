@@ -16,6 +16,7 @@ import Conf from "conf";
  * @property {number} skippedHidden - Number of hidden files (dotfiles) skipped.
  * @property {number} skippedUnsupported - Number of files skipped due to unsupported file format.
  * @property {number} skippedDuplicates - Number of files skipped due to duplicate handling.
+ * @property {number} skippedUnchanged - Number of files that already had the right name or had already been copied.
  * @property {string[]} errors - Array of error messages.
  */
 
@@ -40,27 +41,19 @@ export const config = new Conf({
 });
 
 
-/** @type {Record<string, (src: string, dest: string) => Promise<void>>} */
-const fileHandlers = {
-    rename: async (src, dest) => {
-        await fs.promises.rename(src, dest);
-    },
+/**
+ * @typedef {Object} Batch
+ * @property {Set<string>} sources - Files being processed. These are never overwritten.
+ * @property {Set<string>} claimed - Destinations already used by another file in this batch.
+ */
 
-    copy: async (src, dest) => {
-        await fs.promises.copyFile(src, dest);
-    },
+/** @returns {Batch} */
+function createBatch() {
+    return { sources: new Set(), claimed: new Set() };
+}
 
-    copytofolder: async (src, dest) => {
-        const dir = path.dirname(src);
-        const targetDir = path.join(dir, "redate");
-        await fs.promises.mkdir(targetDir, { recursive: true });
-
-        await fs.promises.copyFile(
-            src,
-            path.join(targetDir, path.basename(dest))
-        );
-    }
-};
+// macOS and Windows treat names that differ only by case as the same file
+const pathKey = (filePath) => path.resolve(filePath).toLowerCase();
 
 
 export async function redate(paths) {
@@ -71,10 +64,13 @@ export async function redate(paths) {
         skippedUnsupported: 0,
         skippedHidden: 0,
         skippedDuplicates: 0,
+        skippedUnchanged: 0,
         errors: []
     };
 
-    const tasks = paths.map(async (path) => {
+    const batch = createBatch();
+
+    const tasks = [...new Set(paths)].map(async (path) => {
         if (!fs.existsSync(path)) {
             result.errors.push(`Path does not exist: ${path}`);
             return;
@@ -83,9 +79,9 @@ export async function redate(paths) {
         const stats = fs.statSync(path);
 
         if (stats.isFile()) {
-            await processFile(path, config.store, result);
+            await processFile(path, config.store, result, batch);
         } else if (stats.isDirectory()) {
-            await processFiles(path, config.store, result);
+            await processFiles(path, config.store, result, batch);
         }
     });
 
@@ -99,9 +95,13 @@ export async function redate(paths) {
  * @param {string} folderPath - Path to the folder.
  * @param {Config} config - Configuration object.
  * @param {Result} result - Result object to update.
+ * @param {Batch} [batch] - Shared state for files processed together.
  */
-export async function processFiles(folderPath, config, result) {
+export async function processFiles(folderPath, config, result, batch = createBatch()) {
     const files = fs.readdirSync(folderPath);
+
+    // Register every file before any of them is written
+    files.forEach((file) => batch.sources.add(pathKey(path.join(folderPath, file))));
 
     const tasks = files.map(async (file) => {
         const filePath = path.join(folderPath, file);
@@ -109,7 +109,7 @@ export async function processFiles(folderPath, config, result) {
 
         if (!stat.isFile()) return;
 
-        await processFile(filePath, config, result);
+        await processFile(filePath, config, result, batch);
     });
 
     await Promise.all(tasks);
@@ -120,8 +120,10 @@ export async function processFiles(folderPath, config, result) {
  * @param {string} filePath - Path to the file.
  * @param {Config} config - Configuration object.
  * @param {Result} result - Result object to update.
+ * @param {Batch} [batch] - Shared state for files processed together.
  */
-export async function processFile(filePath, config, result) {
+export async function processFile(filePath, config, result, batch = createBatch()) {
+    batch.sources.add(pathKey(filePath));
     result.totalFiles += 1;
 
     try {
@@ -145,70 +147,166 @@ export async function processFile(filePath, config, result) {
         const originalName = path.basename(filePath);
         const newFileName = formatFileName(date, originalName, config);
 
-        await applyFileHandling(filePath, newFileName, config, result);
-
-        result.processed += 1;
+        await runExclusive(() => applyFileHandling(filePath, newFileName, config, result, batch));
     } catch (err) {
         result.errors.push(`Error processing file ${filePath}: ${err.message}`);
     }
 }
 
+let writeQueue = Promise.resolve();
+
 /**
- * Apply the configured file handling operation.
+ * Run write operations one at a time, so that two files can't pick the same free name.
+ * @param {() => Promise<void>} task
+ * @returns {Promise<void>}
+ */
+function runExclusive(task) {
+    const run = writeQueue.then(task);
+    writeQueue = run.catch(() => { });
+    return run;
+}
+
+/**
+ * Apply the configured file handling operation and count the outcome.
  * @param {string} srcPath - Source file path.
  * @param {string} newFileName - New file name.
  * @param {Config} config - Configuration object.
  * @param {Result} result - Result object to update.
+ * @param {Batch} batch - Shared state for files processed together.
  */
-async function applyFileHandling(srcPath, newFileName, config, result) {
-    const dir = path.dirname(srcPath);
-    let dest = path.join(dir, newFileName);
+async function applyFileHandling(srcPath, newFileName, config, result, batch) {
+    const { fileHandling, duplicateAction } = config.cli;
 
-    dest = await resolveDuplicate(dest, config.cli.duplicateAction);
-    if (!dest) {
+    if (!["rename", "copy", "copytofolder"].includes(fileHandling)) {
+        throw new Error(`Unknown fileHandling: ${fileHandling}`);
+    }
+
+    const srcDir = path.dirname(srcPath);
+    const targetDir = fileHandling === "copytofolder" ? path.join(srcDir, "redate") : srcDir;
+
+    if (targetDir === srcDir && hasTargetName(srcPath, newFileName)) {
+        result.skippedUnchanged += 1;
+        return;
+    }
+
+    const isCopy = fileHandling !== "rename";
+    const target = await resolveTarget(srcPath, path.join(targetDir, newFileName), duplicateAction, isCopy, batch);
+
+    if (target.status === "copied") {
+        result.skippedUnchanged += 1;
+        return;
+    }
+    if (target.status === "duplicate") {
         result.skippedDuplicates += 1;
         return;
-    };
-
-    const handler = fileHandlers[config.cli.fileHandling];
-
-    if (!handler) {
-        throw new Error(`Unknown fileHandling: ${config.cli.fileHandling}`);
     }
 
-    await handler(srcPath, dest);
+    if (isCopy) {
+        await fs.promises.mkdir(targetDir, { recursive: true });
+        const mode = target.overwrite ? 0 : fs.constants.COPYFILE_EXCL;
+        await fs.promises.copyFile(srcPath, target.dest, mode);
+    } else {
+        await fs.promises.rename(srcPath, target.dest);
+    }
+
+    batch.claimed.add(pathKey(target.dest));
+    result.processed += 1;
 }
 
-async function resolveDuplicate(dest, action) {
-    if (!fs.existsSync(dest)) return dest;
+/**
+ * Check if a file already has its target name, with or without an index such as " (1)".
+ * @param {string} srcPath
+ * @param {string} newFileName
+ * @returns {boolean}
+ */
+function hasTargetName(srcPath, newFileName) {
+    const ext = path.extname(newFileName);
+    const target = path.basename(newFileName, ext);
+    const current = path.basename(srcPath, path.extname(srcPath));
 
-    const dir = path.dirname(dest);
+    if (current === target) return true;
+    return current.startsWith(target) && /^ \(\d+\)$/.test(current.slice(target.length));
+}
+
+/**
+ * Find out where a file should be written, following the configured duplicate action.
+ * @param {string} srcPath
+ * @param {string} dest - Preferred destination.
+ * @param {string} action - addindex, overwrite or skip.
+ * @param {boolean} isCopy
+ * @param {Batch} batch
+ * @returns {Promise<{status: "write", dest: string, overwrite: boolean} | {status: "copied" | "duplicate"}>}
+ */
+async function resolveTarget(srcPath, dest, action, isCopy, batch) {
+    if (!["addindex", "overwrite", "skip"].includes(action)) {
+        throw new Error(`Unknown duplicateAction: ${action}`);
+    }
+
     const ext = path.extname(dest);
-    const name = path.basename(dest, ext);
+    const base = dest.slice(0, dest.length - ext.length);
 
-    switch (action) {
-        case "overwrite":
-            return dest;
+    const existing = [];
+    let free = dest;
 
-        case "skip":
-            return null;
+    while (fs.existsSync(free)) {
+        existing.push(free);
+        free = `${base} (${existing.length})${ext}`;
+    }
 
-        case "addindex": {
-            let i = 1;
-            let newDest;
+    if (existing.length === 0) return { status: "write", dest, overwrite: false };
 
-            do {
-                newDest = path.join(dir, `${name} (${i})${ext}`);
-                i++;
-            } while (fs.existsSync(newDest));
-
-            return newDest;
+    // An identical file from an earlier run means this one has already been copied
+    if (isCopy) {
+        for (const file of existing) {
+            const key = pathKey(file);
+            if (!batch.claimed.has(key) && await isSameContent(srcPath, file)) {
+                batch.claimed.add(key);
+                return { status: "copied" };
+            }
         }
+    }
 
-        default:
-            throw new Error(`Unknown duplicateAction: ${action}`);
+    if (action === "skip") return { status: "duplicate" };
+
+    // Only replace files that are not part of this batch
+    const destKey = pathKey(dest);
+    if (action === "overwrite" && !batch.claimed.has(destKey) && !batch.sources.has(destKey)) {
+        return { status: "write", dest, overwrite: true };
+    }
+
+    return { status: "write", dest: free, overwrite: false };
+}
+
+/**
+ * Compare two files byte by byte.
+ * @param {string} a
+ * @param {string} b
+ * @returns {Promise<boolean>}
+ */
+async function isSameContent(a, b) {
+    const [statA, statB] = await Promise.all([fs.promises.stat(a), fs.promises.stat(b)]);
+    if (!statB.isFile() || statA.size !== statB.size) return false;
+
+    const handles = [];
+    try {
+        for (const file of [a, b]) handles.push(await fs.promises.open(file, "r"));
+
+        const size = 1024 * 1024;
+        const buffers = [Buffer.alloc(size), Buffer.alloc(size)];
+
+        for (let position = 0; position < statA.size; position += size) {
+            const [readA, readB] = await Promise.all(
+                handles.map((handle, i) => handle.read(buffers[i], 0, size, position))
+            );
+            if (readA.bytesRead !== readB.bytesRead) return false;
+            if (!buffers[0].subarray(0, readA.bytesRead).equals(buffers[1].subarray(0, readB.bytesRead))) return false;
+        }
+        return true;
+    } finally {
+        await Promise.all(handles.map((handle) => handle.close()));
     }
 }
+
 /**
  * Format a filename according to the config format and tokens.
  * @param {Date} date - Date to use for formatting.

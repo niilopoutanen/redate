@@ -27,6 +27,7 @@ program
         console.log(`Skipped (hidden files): ${result.skippedHidden}`);
         console.log(`Skipped (unsupported file format): ${result.skippedUnsupported}`);
         console.log(`Skipped (duplicate handling): ${result.skippedDuplicates}`);
+        console.log(`Skipped (already done): ${result.skippedUnchanged}`);
 
         if (result.errors.length > 0) {
             console.log("Errors:");
